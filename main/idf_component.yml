@@ -1,3 +1,5 @@
 dependencies:
   espressif/mdns:
-    version: "*"
+    version: '*'
+  espressif/usb: '*'
+  espressif/ip101: '*'

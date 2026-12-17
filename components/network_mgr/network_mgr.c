@@ -11,6 +11,7 @@
 #include "esp_eth.h"
 #include "esp_eth_mac.h"
 #include "esp_eth_phy.h"
+#include "esp_eth_phy_ip101.h"
 #include "esp_eth_netif_glue.h"
 #include "esp_eth_mac_esp.h"
 #include "esp_netif.h"

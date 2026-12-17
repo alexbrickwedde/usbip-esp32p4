@@ -11,7 +11,7 @@
 #include "event_log.h"
 #include "access_control.h"
 #include "network_mgr.h"
-#include "mbedtls/sha256.h"
+#include "psa/crypto.h"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "mbedtls/base64.h"
@@ -34,6 +34,14 @@ static bool s_auth_enabled = false;
 static char s_auth_username[AUTH_MAX_USERNAME] = "";
 static uint8_t s_auth_password_hash[32] = {0};
 
+static bool sha256_compute(const char *input, uint8_t out[32])
+{
+    size_t out_len = 0;
+    if (psa_crypto_init() != PSA_SUCCESS) return false;
+    return psa_hash_compute(PSA_ALG_SHA_256, (const uint8_t *)input, strlen(input),
+                            out, 32, &out_len) == PSA_SUCCESS && out_len == 32;
+}
+
 static void auth_load_from_nvs(void)
 {
     nvs_handle_t nvs;
@@ -53,7 +61,10 @@ void webui_auth_save(bool enabled, const char *username, const char *password)
     s_auth_enabled = enabled;
     if (username) strncpy(s_auth_username, username, AUTH_MAX_USERNAME - 1);
     if (password) {
-        mbedtls_sha256((const uint8_t *)password, strlen(password), s_auth_password_hash, 0);
+        if (!sha256_compute(password, s_auth_password_hash)) {
+            ESP_LOGE(TAG, "Failed to hash password");
+            return;
+        }
     }
     nvs_handle_t nvs;
     if (nvs_open(AUTH_NVS_NAMESPACE, NVS_READWRITE, &nvs) != ESP_OK) return;
@@ -106,7 +117,7 @@ static bool auth_check_request(httpd_req_t *req)
 
     /* Check password hash */
     uint8_t hash[32];
-    mbedtls_sha256((const uint8_t *)pass, strlen(pass), hash, 0);
+    if (!sha256_compute(pass, hash)) return false;
     return memcmp(hash, s_auth_password_hash, 32) == 0;
 }
 
