@@ -140,6 +140,7 @@ extern const uint8_t app_js_end[]   asm("_binary_app_js_end");
 /* Declarations from ws_handler.c */
 extern void ws_handler_init(httpd_handle_t server);
 extern esp_err_t ws_handler(httpd_req_t *req);
+extern esp_err_t ws_on_open(httpd_req_t *req);
 extern void ws_broadcast_stats(void);
 extern void ws_on_close(int fd);
 
@@ -302,12 +303,17 @@ static esp_err_t handle_api_restart(httpd_req_t *req)
     return ESP_OK; /* unreachable */
 }
 
-/* ---- WebSocket handler wrapper ---- */
+/* ---- WebSocket pre-handshake auth check ---- */
 
-static esp_err_t handle_ws(httpd_req_t *req)
+/* ESP-IDF does not call the URI handler for the handshake request, and the
+ * Authorization header is only available there, so auth is checked here. */
+static esp_err_t ws_pre_handshake(httpd_req_t *req)
 {
-    if (!auth_check_request(req)) return auth_reject(req);
-    return ws_handler(req);
+    if (!auth_check_request(req)) {
+        auth_reject(req);
+        return ESP_FAIL; /* abort the handshake and close the socket */
+    }
+    return ESP_OK;
 }
 
 /* ---- Socket close hook ---- */
@@ -404,8 +410,10 @@ esp_err_t webui_init(void)
     /* WebSocket route */
     const httpd_uri_t uri_ws = {
         .uri = "/ws", .method = HTTP_GET,
-        .handler = handle_ws, .user_ctx = NULL,
+        .handler = ws_handler, .user_ctx = NULL,
         .is_websocket = true,
+        .ws_pre_handshake_cb = ws_pre_handshake,
+        .ws_post_handshake_cb = ws_on_open,
     };
     httpd_register_uri_handler(s_server, &uri_ws);
 

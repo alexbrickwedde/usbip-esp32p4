@@ -290,17 +290,18 @@ static void handle_ws_message(const char *data, int len)
     }
 }
 
-/* WebSocket handler called by esp_http_server */
+/* Called by esp_http_server once the WS handshake is complete */
+esp_err_t ws_on_open(httpd_req_t *req)
+{
+    int fd = httpd_req_to_sockfd(req);
+    ESP_LOGI(TAG, "WS handshake from fd=%d", fd);
+    ws_register_fd(fd);
+    return ESP_OK;
+}
+
+/* WebSocket frame handler called by esp_http_server */
 esp_err_t ws_handler(httpd_req_t *req)
 {
-    if (req->method == HTTP_GET) {
-        /* This is the initial WS handshake GET - register client for broadcasts */
-        int fd = httpd_req_to_sockfd(req);
-        ESP_LOGI(TAG, "WS handshake from fd=%d", fd);
-        ws_register_fd(fd);
-        return ESP_OK;
-    }
-
     /* Receive the WS frame */
     httpd_ws_frame_t frame;
     memset(&frame, 0, sizeof(frame));
